@@ -35,7 +35,8 @@ runs/
 checkpoints/
 
 # Datasets and large assets
-dataset/
+# (Commented out to allow committing the dataset for this project)
+# dataset/
 
 # Editors / OS cruft
 .vscode/

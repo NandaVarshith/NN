@@ -1,92 +1,94 @@
 # Plant Species Classifier
 
-End-to-end image classification project that distinguishes five plant species (`apple`, `banana`, `grape`, `mango`, `tomato`). It provides a full workflow: dataset organization, transfer-learning training pipeline, saved Keras models, a Flask prediction API, and a minimal web UI for manual validation.
+Classifier for five plant categories (`apple`, `banana`, `grape`, `mango`, `tomato`) using TensorFlow EfficientNetB3. Includes:
+- Training script with staged fine-tuning and strong augmentations.
+- Saved weights (`final_plant_species_model.keras`, `best_plant_model.keras`).
+- Flask inference API plus a small HTML client for manual testing.
 
-## Project Structure
-- `train.py` – multi-phase EfficientNetB3 training script with heavy augmentations and on-the-fly train/validation split.
-- `dataset/` – image folders per class. Banana images live under `fruits/`; mango images under `leaves/`; other classes may use their own subfolders. A helper script `dataset/apple/combine_folders.py` can merge alternate source folders while avoiding filename collisions.
-- `final_plant_species_model.keras` / `best_plant_model.keras` – saved Keras models (final epoch and best validation accuracy, respectively).
-- `class_names.json` – class order used during training/inference.
-- `validate_server.py` – Flask app that loads the trained model and exposes prediction + health endpoints.
-- `index.html` – lightweight UI that posts an uploaded image to the API and shows top-3 confidences.
-- `venv/` – local Python 3.10 virtual environment (optional to reuse; see setup below).
+## Project Map
+```
+train.py                     # Training pipeline
+validate_server.py           # Flask API (predict + health) and static file server
+index.html                   # Browser UI to upload an image and view predictions
+class_names.json             # Label order captured during training
+best_plant_model.keras       # Best checkpoint (large; tracked only if you add it)
+final_plant_species_model.keras # Final weights (large; tracked only if you add it)
+dataset/                     # Images grouped by class (tracked; see layout below)
+venv/                        # Local virtualenv (tracked only if you add it)
+requirements.txt             # Pinned runtime/training deps
+.gitignore
+```
 
-## Model & Training
-- Backbone: `EfficientNetB3` pretrained on ImageNet, input 300×300.
-- Head: global average pooling → batch norm → 512-ReLU dense → 0.5 dropout → softmax over detected classes.
-- Augmentations: rescale 1/255, rotation ±35°, width/height shifts 15%, zoom 30%, shear 20%, horiz/vert flips, brightness 0.6–1.4; validation split 15%.
-- Training phases (all in `train.py`):
-  1) Freeze backbone, Adam lr 1e-3, 10 epochs.
-  2) Unfreeze last 120 layers, Adam lr 1e-4, 15 epochs.
-  3) Unfreeze last 200 layers, Adam lr 1e-5, 10 epochs.
-- Callbacks: `ModelCheckpoint` saves `best_plant_model.keras`; `EarlyStopping` (patience 5, restore best); `ReduceLROnPlateau` (factor 0.3, patience 3).
-- Outputs: updated `class_names.json`, final weights `final_plant_species_model.keras`, best validation checkpoint `best_plant_model.keras`.
+## Requirements
+- Python 3.10 (matches the bundled venv metadata)
+- Optional GPU; TensorFlow falls back to CPU.
+- Pinned deps (see `requirements.txt`):
+  - `tensorflow==2.21.0`
+  - `numpy==2.2.6`
+  - `Pillow==12.1.1`
+  - `Flask==3.1.3`
 
-## Dataset Expectations
+## Quickstart
+```powershell
+cd G:\plant_species_project
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## Dataset Layout (tracked)
+Place images in per-class folders; subfolders inside a class are fine.
 ```
 dataset/
   apple/
-    fruits/…
-    leaves/…      # optional
+    fruits/...        # optional
+    leaves/...
   banana/
-    fruits/…
-  grape/
-    …             # any subfolder layout
+    fruits/...
+  grape/...
   mango/
-    leaves/…
-  tomato/
-    …
+    leaves/...
+  tomato/...
 ```
-Subfolder names themselves are ignored by Keras; class labels come from the top-level folders. Ensure images are RGB or convertible to RGB. If you have duplicate source folders (e.g., `fruits2`, `leaves2`), run `python dataset/apple/combine_folders.py` to merge safely.
+`train.py` reads these folders, infers the class order, and writes `class_names.json`. Because `dataset/` is tracked now, be mindful of repo size.
 
-## Local Setup
-Option A (reuse bundled venv):  
-`.\venv\Scripts\activate`
-
-Option B (fresh environment):
-1) `python -m venv .venv`
-2) `.\.venv\Scripts\activate`
-3) `pip install tensorflow flask pillow numpy`
-   - If training on GPU, install the appropriate TensorFlow build for your hardware/driver.
-
-Python version: 3.10.11 (see `venv/pyvenv.cfg`).
-
-## Running Training
-From repo root (ensure `dataset/` is populated as above):
-```
+## Training Pipeline
+```powershell
+.\.venv\Scripts\activate
 python train.py
 ```
-This will print detected classes, train through the three phases, and write `class_names.json`, `best_plant_model.keras`, and `final_plant_species_model.keras` in the project root.
+- Backbone: EfficientNetB3 (ImageNet weights), input 300×300.
+- Augmentations: rescale 1/255; rotation ±35°; width/height shift 15%; zoom 30%; shear 20%; horiz/vert flips; brightness 0.6–1.4; validation split 15%.
+- Phases:
+  1) Freeze backbone, train head — 10 epochs, Adam 1e-3.
+  2) Unfreeze last 120 layers — 15 epochs, Adam 1e-4.
+  3) Unfreeze last 200 layers — 10 epochs, Adam 1e-5.
+- Callbacks: `ModelCheckpoint` → `best_plant_model.keras`; `EarlyStopping` (patience 5, restore best); `ReduceLROnPlateau` (factor 0.3, patience 3).
+- Final weights: `final_plant_species_model.keras`.
 
 ## Serving the Model
-Start the API:
-```
+```powershell
+.\.venv\Scripts\activate
 python validate_server.py
 ```
-Defaults: host `0.0.0.0`, port `5000`, debug off.
-
-API endpoints:
+Endpoints:
 - `GET /health` → `{"status": "ok"}`
-- `POST /predict` (multipart form field `image`) → JSON:
-  ```json
-  {
-    "predicted_class": "banana",
-    "confidence": 0.87,
-    "top_predictions": [
-      {"class": "banana", "confidence": 0.87},
-      {"class": "mango", "confidence": 0.08},
-      {"class": "tomato", "confidence": 0.03}
-    ]
-  }
-  ```
+- `POST /predict` (multipart form field `image`) → JSON with predicted class, confidence, and top-3 list.
+- `GET /` serves `index.html`.
+
+Sample `curl`:
+```bash
+curl -X POST -F "image=@sample.jpg" http://127.0.0.1:5000/predict
+```
 
 ## Web UI
-With the server running, open `http://127.0.0.1:5000` (serves `index.html`). The page lets you pick an image, preview it, and view the predicted class plus the top-3 confidences. Network errors are surfaced inline.
+Open `http://127.0.0.1:5000` after starting the server. The page lets you select an image, shows a preview, and renders top-3 confidences. Errors (e.g., server offline) are surfaced inline.
 
-## Reproducibility Tips
-- Keep the original class folder names; the numeric label order is captured in `class_names.json`.
-- Augmentation and validation split are fixed in code; for deterministic runs set `seed` in `ImageDataGenerator` and `numpy.random`.
-- Log training history if you need metrics; currently only callbacks are persisted.
+## Reproducibility & Tips
+- Keep folder names stable; label order is stored in `class_names.json`.
+- If you re-train, delete old `*.keras` files to avoid confusion.
+- For smaller commits, consider storing large artifacts (models/data) in external storage and pulling them at runtime.
 
-## License
-Not specified in the repository. Add a license file if you plan to distribute the model or dataset.
+## Known Gaps
+- No evaluation metrics are logged to disk; add a history logger if you need curves.
+- No license file is provided; add one before sharing publicly.
