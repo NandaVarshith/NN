@@ -1,0 +1,47 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+venv/
+.venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# Build / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+pip-wheel-metadata/
+
+# Logs and run artifacts
+logs/
+runs/
+*.log
+
+# Training outputs
+*.keras
+*.h5
+*.hdf5
+*.ckpt
+*.ckpt.*
+checkpoints/
+
+# Datasets and large assets
+dataset/
+
+# Editors / OS cruft
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

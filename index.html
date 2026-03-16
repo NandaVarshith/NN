@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plant Species Validator</title>
+  <style>
+    :root {
+      --bg: #f5f8f3;
+      --card: #ffffff;
+      --text: #1f2a1f;
+      --accent: #2e7d32;
+      --muted: #5c6b5c;
+      --border: #dce7da;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(120deg, #f5f8f3 0%, #e7f0e6 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .card {
+      width: min(680px, 100%);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.07);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.4rem;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    input[type="file"] {
+      flex: 1;
+      min-width: 240px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    button {
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    #preview {
+      max-width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 8px;
+      display: none;
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    #result {
+      margin-top: 16px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f9fcf8;
+      display: none;
+    }
+    ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Plant Image Validation</h1>
+    <p class="muted">Upload one image to get predicted class and confidence.</p>
+
+    <div class="row">
+      <input id="imageInput" type="file" accept="image/*">
+      <button id="predictBtn">Validate</button>
+    </div>
+
+    <img id="preview" alt="Selected image preview">
+    <div id="status" class="muted"></div>
+    <div id="result"></div>
+  </div>
+
+  <script>
+    const imageInput = document.getElementById("imageInput");
+    const predictBtn = document.getElementById("predictBtn");
+    const preview = document.getElementById("preview");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files[0];
+      resultEl.style.display = "none";
+      if (!file) {
+        preview.style.display = "none";
+        return;
+      }
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = "block";
+    });
+
+    predictBtn.addEventListener("click", async () => {
+      const file = imageInput.files[0];
+      if (!file) {
+        statusEl.textContent = "Please choose an image first.";
+        return;
+      }
+
+      statusEl.textContent = "Running prediction...";
+      predictBtn.disabled = true;
+      resultEl.style.display = "none";
+
+      try {
+        const formData = new FormData();
+        formData.append("image", file);
+
+        const res = await fetch("/predict", {
+          method: "POST",
+          body: formData
+        });
+        const raw = await res.text();
+        let data = null;
+        try {
+          data = raw ? JSON.parse(raw) : null;
+        } catch (parseErr) {
+          throw new Error(`Server returned non-JSON response (HTTP ${res.status}).`);
+        }
+
+        if (!res.ok) {
+          throw new Error((data && data.error) || `Prediction failed (HTTP ${res.status}).`);
+        }
+        if (!data) {
+          throw new Error("Empty response from server.");
+        }
+
+        const topList = data.top_predictions
+          .map(item => `<li>${item.class}: ${(item.confidence * 100).toFixed(2)}%</li>`)
+          .join("");
+
+        resultEl.innerHTML = `
+          <strong>Predicted class:</strong> ${data.predicted_class}<br>
+          <strong>Confidence:</strong> ${(data.confidence * 100).toFixed(2)}%
+          <div style="margin-top:8px;"><strong>Top predictions:</strong></div>
+          <ul>${topList}</ul>
+        `;
+        resultEl.style.display = "block";
+        statusEl.textContent = "Prediction complete.";
+      } catch (err) {
+        if (err instanceof TypeError) {
+          statusEl.textContent = "Cannot reach server. Open http://127.0.0.1:5000 after running validate_server.py";
+        } else {
+          statusEl.textContent = err.message;
+        }
+      } finally {
+        predictBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
